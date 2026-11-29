@@ -1,37 +1,72 @@
 # thought-line
 
-A [Claude Code](https://claude.com/claude-code) skill for keeping a research project's journal and drawing the
-project as a subway map.
+**See where your research has been and where it is going, in one picture.**
 
-![example map](example/subway.png)
+thought-line is a [Claude Code](https://claude.com/claude-code) skill that keeps a research project's journal
+and draws the project as a subway map. Every idea is a branch. It joins the main line only when a result shows
+it helps, and ends in a cross when it is dropped.
 
-- **One journal file** (`journal/journal.md`): a short summary at the top, numbered entries newest first (each
-  answer first), and a log of the rules fixed before results and their outcomes. Old entries fold into toggles,
-  so the page stays short.
-- **One map** (`journal/subway.yaml` → PNG): every idea is a branch, like a git feature branch. It merges into the
-  main line only when a result shows it helps, ends in a cross when dropped, and otherwise stays open. Planned work
-  sits above the "today" line, dashed.
-- **Two scripts** keep them honest:
-  - `scripts/journal_check.py` finds gaps (entries mentioned but missing, a summary that disagrees with what is
-    running, a stale contents list) and, with `--fix`, rebuilds the contents and folds old entries.
-  - `scripts/subway_map.py` draws the map and refuses to draw one that breaks the rules (a branch merging
-    without a result, planned work below today, an entry without a station).
+![The subway map of a real project, 18 experiments in](assets/subway-map.png)
 
-The full conventions, the entry template and the checklists for launching an experiment and for recording its
-results are in [SKILL.md](SKILL.md). A small invented project is in [example/](example/).
+*A real project, 18 experiments in. Newest at the top, like `git log --graph`. Below the dashed "today" line:
+what happened. Above it: what is planned.*
+
+## Why
+
+Research projects lose their thread. Results pile up in notebooks and chats, decisions get made after seeing the
+numbers, and nobody remembers why an idea was dropped. thought-line keeps one journal and one map, both
+showing the current status, and checks that they agree with each other.
+
+- **Decide before you look.** Every experiment gets a rule before its results ("adopt it if the mean beats the
+  baseline"). The journal logs the rule and, later, its outcome.
+- **Answer first.** Every entry opens with its answer in one or two plain sentences; details come after.
+- **Honest map.** A branch merges only after a result. Promising but untested ideas stay open; nothing on the
+  map is a promise.
+- **Short page, full record.** Old entries fold into toggles: their answers stay visible, details one click away.
+
+## Reading the map
+
+| You see | It means |
+|---|---|
+| The blue line | The method itself: adopted changes, milestones, measurements |
+| A branch | One idea, coloured by theme |
+| A branch joining the main line | The idea was adopted: a result showed it helps |
+| A grey branch with ✕, left of the main line | The idea was dropped |
+| ◉ | Running now |
+| Dashed, above "today" | Planned |
+| Dotted | Parked |
+| E-numbers | Journal entries (every entry has exactly one station) |
+
+## What you get
+
+| | |
+|---|---|
+| [`SKILL.md`](SKILL.md) | The conventions Claude follows: journal layout, entry template, a checklist for launching an experiment and one for recording its results, writing rules, map rules |
+| [`scripts/subway_map.py`](scripts/subway_map.py) | Draws the map from a short YAML file, and refuses to draw one that breaks the rules |
+| [`scripts/journal_check.py`](scripts/journal_check.py) | Finds gaps (an entry mentioned but missing, a summary that disagrees with what is running); with `--fix` it rebuilds the contents and folds old entries |
+| [`templates/`](templates/) | A blank journal and map to start from |
+| [`example/`](example/) | A small invented project, filled in |
 
 ## Install
 
 ```bash
-git clone <this repository> ~/.claude/skills/thought-line
+git clone https://github.com/<user>/thought-line ~/.claude/skills/thought-line
 pip install pyyaml pillow        # plus the DejaVu fonts, or matplotlib (which bundles them)
 ```
 
-Claude Code then uses the skill when you ask it to start, update or tidy a project journal or its map. To start
-a journal, copy `templates/journal.md` and `templates/subway.yaml` into your project's `journal/` folder. Project-
-specific rules go in `journal/conventions.md`, which overrides the skill.
+## Use
 
-## Use without Claude
+Ask Claude Code in your project, for example:
+
+- *"Start a project journal."* It copies the templates into `journal/` and fills in your goal.
+- *"I just launched the learning-rate sweep; log it."* It writes the rule, an entry stub and a running station.
+- *"The sweep finished; record the results."* It fills in the entry, checks the outcome against the rule,
+  updates the summary and the map, then runs both scripts.
+
+Project-specific rules (who decides, how numbers are reported, figure style) go in `journal/conventions.md`,
+which takes precedence over the skill.
+
+The scripts also work on their own:
 
 ```bash
 python scripts/journal_check.py journal/journal.md --fix
@@ -39,4 +74,27 @@ python scripts/subway_map.py journal/subway.yaml journal/figures/subway.png     
 python scripts/subway_map.py journal/subway.yaml journal/figures/subway_full.png --full
 ```
 
-Maps are dark by default; `--light` gives a white background.
+Maps are dark by default; add `--light` for a white background.
+
+## A map is a short YAML file
+
+```yaml
+title: "My project"
+today: "2026-03-20"
+themes:
+  - {key: main, name: "Method", colour: "#338ced"}
+  - {key: data, name: "Data",   colour: "#0aac23"}
+branches:
+  - {key: aug,   theme: data, end: merged}
+  - {key: mixup, theme: data, end: dead}
+stations:                                   # oldest first
+  - {line: main,  kind: kept,   label: "E1", text: "Baseline: 79.9% (5 seeds)"}
+  - {line: aug,   kind: merged, label: "E2", text: "+ augmentation: +4.1 points"}
+  - {line: mixup, kind: dead,   label: "E3", text: "Mixup: −0.8 points, dropped"}
+  - {today: true}
+  - {line: main,  kind: goal,   text: "Goal: match real data"}
+```
+
+## Licence
+
+MIT (see [LICENSE](LICENSE)): free to use, change and share, also commercially; keep the copyright notice.
