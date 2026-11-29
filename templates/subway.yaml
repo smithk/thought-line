@@ -1,0 +1,21 @@
+# The project as a subway map (research-journal skill). Drawn by subway_map.py into figures/subway.png (compact)
+# and figures/subway_full.png (--full). Rules: SKILL.md, "Map rules"; the script refuses to draw if one is broken.
+title: "Project name: map of the project"
+today: "2026-01-01"
+headline: "Method now: baseline  →  X on test T"
+
+themes:                       # one colour per theme; 'main' is the main line
+  - {key: main,  name: "Method (main line)", colour: "#338ced"}
+  - {key: ideaA, name: "Theme A",            colour: "#0aac23"}
+  - {key: ideaB, name: "Theme B",            colour: "#d28e05"}
+
+branches:                     # one per idea; end: open | merged | dead; from: main (default) or another branch
+  - {key: first_idea, theme: ideaA, end: open}
+
+collapse: []                  # e.g. [{from: "E2", to: "E5", text: "E2–E5   tests built"}]
+
+stations:                     # oldest first, one row each
+  - {line: main, kind: kept, label: "E1", text: "Baseline: X on test T (n seeds)"}
+  - {today: true}
+  - {line: first_idea, kind: planned, text: "First idea"}
+  - {line: main, kind: goal, text: "Goal: what would count as success"}

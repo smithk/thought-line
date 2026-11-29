@@ -1,0 +1,28 @@
+# Example map (fictional project). See templates/subway.yaml and SKILL.md.
+title: "Example: map of the project"
+today: "2026-03-20"
+headline: "Method now: generator + augmentation  →  84% (real images: 91%)"
+
+themes:
+  - {key: main,  name: "Method (main line)", colour: "#338ced"}
+  - {key: data,  name: "Data",               colour: "#0aac23"}
+  - {key: model, name: "Model",              colour: "#d28e05"}
+  - {key: loss,  name: "Losses",             colour: "#e24d8b"}
+
+branches:
+  - {key: aug,     theme: data,  end: merged}
+  - {key: mixup,   theme: data,  end: dead}
+  - {key: gap,     theme: loss,  end: open}
+  - {key: big,     theme: model, end: open}
+  - {key: balance, theme: data,  end: open}
+
+stations:
+  - {line: main, kind: kept, label: "E1", text: "Baseline: 79.9% test accuracy (5 seeds)"}
+  - {line: aug, kind: merged, label: "E2", text: "+ augmentation: +4.1 points (5 seeds)"}
+  - {line: gap, kind: done, label: "E3", text: "Synthetic images are 97% detectable: a gap to close"}
+  - {line: mixup, kind: dead, label: "E4", text: "Mixup: −0.8 points (5 seeds), dropped"}
+  - {line: big, kind: running, label: "E5", text: "Larger generator: does it close the gap?"}
+  - {today: true}
+  - {line: gap, kind: planned, text: "A loss that matches real image statistics"}
+  - {line: balance, kind: planned, text: "Class-balanced sampling"}
+  - {line: main, kind: goal, text: "Goal: synthetic training matches real training"}
