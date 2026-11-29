@@ -1,4 +1,4 @@
-# Project name: research journal
+# Project name: journal
 
 **Goal (date):** what would count as success, in one sentence.
 

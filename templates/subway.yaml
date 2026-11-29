@@ -1,4 +1,4 @@
-# The project as a subway map (research-journal skill). Drawn by subway_map.py into figures/subway.png (compact)
+# The project as a subway map (thought-line skill). Drawn by subway_map.py into figures/subway.png (compact)
 # and figures/subway_full.png (--full). Rules: SKILL.md, "Map rules"; the script refuses to draw if one is broken.
 title: "Project name: map of the project"
 today: "2026-01-01"

@@ -1,9 +1,9 @@
 ---
-name: research-journal
+name: thought-line
 description: Keep a research project's journal and its subway map. One journal.md (a short summary at the top, numbered entries newest first, a log of rules fixed before results) and a subway.yaml drawn as a git-like map of ideas. Use when starting a project journal, after launching an experiment, when results come in, or when reviewing or tidying the journal or map. Ships a checker that finds gaps and folds old entries into toggles, and the map renderer.
 ---
 
-# Research journal and subway map
+# thought-line: a project journal and its subway map
 
 One markdown file tells the story of a project; one picture shows its shape. Both show the **current status**:
 when something is superseded, its status is updated everywhere. Entries keep what was measured.

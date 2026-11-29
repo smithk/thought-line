@@ -1,4 +1,4 @@
-# research-journal
+# thought-line
 
 A [Claude Code](https://claude.com/claude-code) skill for keeping a research project's journal and drawing the
 project as a subway map.
@@ -23,7 +23,7 @@ results are in [SKILL.md](SKILL.md). A small invented project is in [example/](e
 ## Install
 
 ```bash
-git clone <this repository> ~/.claude/skills/research-journal
+git clone <this repository> ~/.claude/skills/thought-line
 pip install pyyaml pillow        # plus the DejaVu fonts, or matplotlib (which bundles them)
 ```
 
