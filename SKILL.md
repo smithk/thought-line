@@ -76,7 +76,8 @@ Answer yet.
 4. **At a glance:** Latest (at most 3 sentences, newest first), Running, Next, and the date.
 5. **Map:** the station becomes `done`, `highlight`, `merged` or `dead`; the branch's `end` follows. Station text
    states the current status.
-6. **Superseded statuses:** update every station, list row and older "Next" line the result overtakes.
+6. **Superseded statuses:** update every station, list row and older "Next" line the result overtakes, and
+   redraw every figure that shows the current method (a main-result figure goes stale silently).
 7. **Check with `--fix`, draw both maps, look at the picture, commit.**
 
 ## Writing rules
