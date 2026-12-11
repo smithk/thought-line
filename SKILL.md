@@ -141,7 +141,8 @@ python <skill>/scripts/subway_map.py journal/subway.yaml journal/figures/subway.
 python <skill>/scripts/subway_map.py journal/subway.yaml journal/figures/subway_full.png --full
 ```
 
-Maps are dark by default (`--light` for a white background); text is large enough to read on a phone.
+Maps are dark by default (`--light` for a white background) and 1600 px wide (`--width`): long row texts wrap
+onto several lines, so the text stays readable when a page shrinks the picture to its width.
 
 ## Tips
 

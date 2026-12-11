@@ -10,7 +10,11 @@ Before drawing, the map's rules are checked (check_spec); any broken rule stops 
 fix. With a journal next to the spec (or --journal), every entry must have a station and every station label
 that looks like an entry ID must have an entry.
 
-Usage: python subway_map.py journal/subway.yaml journal/figures/subway.png [--full] [--light] [--journal PATH]
+Long row texts wrap onto several lines so the picture stays --width pixels wide (default 1600): a page that
+shrinks the picture to its own width then shrinks the text much less.
+
+Usage: python subway_map.py journal/subway.yaml journal/figures/subway.png [--full] [--light] [--width PX]
+       [--journal PATH]
 Needs: pyyaml, pillow, and the DejaVu fonts (system package, or bundled with matplotlib).
 Design: Kevin Smith (2026), with Claude.
 """
@@ -31,6 +35,7 @@ PALETTES = {  # background, text, muted text, faint guides, dropped lines
 }
 BG, FG, MUTED, FAINT, DEAD = PALETTES["dark"]
 LANE, RH, TODAY_H, LW = 46, 52, 76, 8        # lane spacing, row height, height of the "today" row, line width
+LINE_H = 36                                  # extra height per wrapped line of row text
 ENTRY = re.compile(r"E\d+")                  # journal entry IDs: E1, E2, ...
 KINDS_PAST = {"kept", "measure", "done", "merged", "highlight", "dead", "hold", "parked", "running"}
 KINDS_FUTURE = {"planned", "goal"}
@@ -93,6 +98,21 @@ def draw_path(d, pts, col, style, width=LW):
             if left <= 1e-6:
                 on = not on
                 left = dash if on else gap
+
+
+def wrap(text: str, font, max_w: float) -> list:
+    """Greedy word wrap of text into lines no wider than max_w (a single long word keeps its own line)."""
+    if max_w <= 0 or font.getlength(text) <= max_w:
+        return [text]
+    lines, cur = [], ""
+    for word in text.split(" "):
+        trial = f"{cur} {word}" if cur else word
+        if cur and font.getlength(trial) > max_w:
+            lines.append(cur.rstrip())
+            cur = word
+        else:
+            cur = trial
+    return [ln for ln in lines + [cur.rstrip()] if ln.strip()]
 
 
 def marker(d, kind, x, y, col):
@@ -209,6 +229,8 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--full", action="store_true", help="draw every station (no collapsed rows)")
     ap.add_argument("--light", action="store_true", help="light background (default: dark)")
+    ap.add_argument("--width", type=int, default=1600,
+                    help="picture width in pixels; longer row texts wrap (default 1600; 0 = no wrapping)")
     ap.add_argument("--journal", help="journal to check against (default: journal.md next to the spec)")
     args = ap.parse_args()
     BG, FG, MUTED, FAINT, DEAD = PALETTES["light" if args.light else "dark"]
@@ -273,37 +295,53 @@ def main():
     colour = {"main": theme["main"]["col"], **{k: DEAD if br[k]["end"] == "dead" else theme[br[k]["theme"]]["col"]
                                                for k in br}}
 
-    # display rows, newest at the top
+    # fonts, picture width and wrapped row texts
     FONT, BOLD, ITALIC = find_font(""), find_font("Bold"), find_font("Oblique")
     f28, f24, f22 = ImageFont.truetype(FONT, 28), ImageFont.truetype(FONT, 24), ImageFont.truetype(FONT, 22)
     fb28, fb36, fi26 = ImageFont.truetype(BOLD, 28), ImageFont.truetype(BOLD, 36), ImageFont.truetype(ITALIC, 26)
+    n_left = -min(lane.values())
+    n_right = max(lane.values())
+    x_main = 70 + LANE * n_left
+    X = lambda k: x_main + LANE * lane[k]
+    x_text = x_main + LANE * n_right + 70
+    headline = spec.get("headline", "")
+    font_of = lambda s: fb28 if s["kind"] in ("highlight", "goal", "merged") else f28
+    if args.width:
+        W = max(args.width, x_text + 700)               # room for at least ~40 characters per line
+    else:
+        text_w = max(font_of(s).getlength(s["text"]) + 116 for s in S if not s.get("today"))
+        text_w = max(text_w, fb28.getlength(headline) + 20,
+                     max([fi26.getlength(c["text"]) for c in spec.get("collapse") or []] + [0]) + 20)
+        W = int(x_text + text_w + 50)
+    room = (W - x_text - 50) if args.width else 0       # 0: no wrapping
+    lines_of = {t: wrap(s["text"], font_of(s), room - 96 if room else 0) for t, s in enumerate(S) if not s.get("today")}
+    head_lines = wrap(headline, fb28, room) if headline else []
+
+    # display rows, newest at the top
     top = 150                                          # title block
     rows, y, ypos = [], top, {}
     for t in range(n - 1, -1, -1):
         if t in hidden:
             if t in summary_of:
                 a, text = summary_of[t]
-                rows.append({"kind": "summary", "y": y + RH / 2, "text": text})
+                lines = wrap(text, fi26, room)
+                h = RH + LINE_H * (len(lines) - 1)
+                rows.append({"kind": "summary", "y": y + h / 2, "lines": lines})
                 for u in range(a, t + 1):
-                    ypos[u] = y + RH / 2
-                y += RH
+                    ypos[u] = y + h / 2
+                y += h
             continue
-        h = TODAY_H if S[t].get("today") else RH
+        if S[t].get("today"):
+            extra = LINE_H * max(len(head_lines) - 1, 0)  # wrapped headline lines sit above the divider
+            ypos[t] = y + extra + TODAY_H / 2
+            rows.append({"kind": "today", "y": ypos[t], "t": t})
+            y += TODAY_H + extra
+            continue
+        h = RH + LINE_H * (len(lines_of[t]) - 1)
         ypos[t] = y + h / 2
-        rows.append({"kind": "today" if S[t].get("today") else "station", "y": y + h / 2, "t": t})
+        rows.append({"kind": "station", "y": y + h / 2, "t": t})
         y += h
-    n_left = -min(lane.values())
-    n_right = max(lane.values())
-    x_main = 70 + LANE * n_left
-    X = lambda k: x_main + LANE * lane[k]
-    x_text = x_main + LANE * n_right + 70
-    legend_h = 170
-    headline = spec.get("headline", "")
-    text_w = max((fb28 if s["kind"] in ("highlight", "goal", "merged") else f28).getlength(s["text"]) + 116
-                 for s in S if not s.get("today"))
-    text_w = max(text_w, fb28.getlength(headline) + 20,
-                 max([fi26.getlength(c["text"]) for c in spec.get("collapse") or []] + [0]) + 20)
-    W = int(x_text + text_w + 50)
+    legend_h = 170 + (88 if W < 1900 else 0)          # a narrow picture wraps the legend onto more lines
     H = int(y + 40 + legend_h)
     c = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(c)
@@ -367,10 +405,12 @@ def main():
         yy = r["y"]
         if r["kind"] == "summary":
             marker(d, "fold", x_main, yy, colour["main"])
-            d.text((x_text, yy), r["text"], fill=MUTED, font=fi26, anchor="lm")
+            for i, ln in enumerate(r["lines"]):
+                d.text((x_text, yy + LINE_H * (i - (len(r["lines"]) - 1) / 2)), ln, fill=MUTED, font=fi26, anchor="lm")
         elif r["kind"] == "today":
-            if headline:
-                d.text((x_text, yy - 6), headline, fill=FG, font=fb28, anchor="ld", stroke_width=6, stroke_fill=BG)
+            for i, ln in enumerate(reversed(head_lines)):  # bottom line just above the divider
+                d.text((x_text, yy - 6 - LINE_H * i), ln, fill=FG, font=fb28, anchor="ld", stroke_width=6,
+                       stroke_fill=BG)
             d.text((x_text, yy + 8), f"today, {today}", fill=MUTED, font=f22, anchor="lt")
         else:
             s = S[r["t"]]
@@ -378,8 +418,10 @@ def main():
             if s.get("label"):
                 d.text((x_text, yy), s["label"], fill=MUTED, font=f24, anchor="lm")
             bold = s["kind"] in ("highlight", "goal", "merged")
-            d.text((x_text + 96, yy), s["text"], fill=MUTED if s["kind"] == "planned" else FG,
-                   font=fb28 if bold else f28, anchor="lm")
+            lines = lines_of[r["t"]]
+            for i, ln in enumerate(lines):
+                d.text((x_text + 96, yy + LINE_H * (i - (len(lines) - 1) / 2)), ln,
+                       fill=MUTED if s["kind"] == "planned" else FG, font=fb28 if bold else f28, anchor="lm")
 
     # legend
     ly = H - legend_h + 10

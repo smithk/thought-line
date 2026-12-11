@@ -74,7 +74,8 @@ python scripts/subway_map.py journal/subway.yaml journal/figures/subway.png     
 python scripts/subway_map.py journal/subway.yaml journal/figures/subway_full.png --full
 ```
 
-Maps are dark by default; add `--light` for a white background.
+Maps are dark by default; add `--light` for a white background. They are 1600 px wide (`--width`), with long
+row texts wrapped, so the text stays readable when GitHub shrinks the picture to the page.
 
 ## A map is a short YAML file
 
