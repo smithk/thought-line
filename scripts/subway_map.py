@@ -36,8 +36,8 @@ PALETTES = {  # background, text, muted text, faint guides, dropped lines
     "light": ((255, 255, 255), (31, 35, 40), (101, 109, 118), (216, 222, 228), (140, 149, 159)),
 }
 BG, FG, MUTED, FAINT, DEAD = PALETTES["dark"]
-LANE, RH, TODAY_H, LW = 46, 46, 70, 8        # lane spacing, row height, height of the "today" row, line width
-LINE_H = 32                                  # extra height per wrapped line of row text
+LANE, RH, TODAY_H, LW = 46, 48, 76, 8        # lane spacing, row height, height of the "today" row, line width
+LINE_H = 37                                  # extra height per wrapped line of row text
 TOP = 140                                    # height of the title block
 ENTRY = re.compile(r"E\d+")                  # journal entry IDs: E1, E2, ...
 KINDS_PAST = {"kept", "measure", "done", "merged", "highlight", "dead", "hold", "parked", "running"}
@@ -323,18 +323,18 @@ def main():
 
     # fonts, picture width and wrapped row texts
     FONT, BOLD, ITALIC = find_font(""), find_font("Bold"), find_font("Oblique")
-    f28, f24, f22 = ImageFont.truetype(FONT, 28), ImageFont.truetype(FONT, 24), ImageFont.truetype(FONT, 22)
-    fb28, fb36, fi26 = ImageFont.truetype(BOLD, 28), ImageFont.truetype(BOLD, 36), ImageFont.truetype(ITALIC, 26)
+    f_row, f_label, f_small = ImageFont.truetype(FONT, 32), ImageFont.truetype(FONT, 27), ImageFont.truetype(FONT, 24)
+    fb_row, fb_title, fi_sum = ImageFont.truetype(BOLD, 32), ImageFont.truetype(BOLD, 38), ImageFont.truetype(ITALIC, 29)
     n_left = -min(lane.values())
     n_right = max(lane.values())
     x_main = 70 + LANE * n_left
     X = lambda k: x_main + LANE * lane[k]
     x_text = x_main + LANE * n_right + 70
     headline = spec.get("headline", "")
-    font_of = lambda s: fb28 if s["kind"] in ("highlight", "goal", "merged") else f28
+    font_of = lambda s: fb_row if s["kind"] in ("highlight", "goal", "merged") else f_row
     text_w = max(font_of(s).getlength(s["text"]) + 116 for s in S if not s.get("today"))
-    text_w = max(text_w, fb28.getlength(headline) + 20,
-                 max([fi26.getlength(c["text"]) for c in spec.get("collapse") or []] + [0]) + 20)
+    text_w = max(text_w, fb_row.getlength(headline) + 20,
+                 max([fi_sum.getlength(c["text"]) for c in spec.get("collapse") or []] + [0]) + 20)
     w_one_line = int(x_text + text_w + 50)              # every row on one line
     legend_names = [th["name"] for th in theme.values()] + ["dropped"]
 
@@ -346,7 +346,7 @@ def main():
             if t in hidden:
                 if t in summary_of:
                     a, text = summary_of[t]
-                    lines = wrap(text, fi26, room)
+                    lines = wrap(text, fi_sum, room)
                     h = RH + LINE_H * (len(lines) - 1)
                     rows.append({"kind": "summary", "y": y + h / 2, "lines": lines})
                     for u in range(a, t + 1):
@@ -354,7 +354,7 @@ def main():
                     y += h
                 continue
             if S[t].get("today"):
-                lines = wrap(headline, fb28, room) if headline else []
+                lines = wrap(headline, fb_row, room) if headline else []
                 extra = LINE_H * max(len(lines) - 1, 0)  # wrapped headline lines sit above the divider
                 ypos[t] = y + extra + TODAY_H / 2
                 rows.append({"kind": "today", "y": ypos[t], "t": t, "lines": lines})
@@ -365,7 +365,7 @@ def main():
             ypos[t] = y + h / 2
             rows.append({"kind": "station", "y": y + h / 2, "t": t, "lines": lines})
             y += h
-        return rows, ypos, int(y + 20 + legend_height(W, f22, legend_names))
+        return rows, ypos, int(y + 20 + legend_height(W, f_small, legend_names))
 
     if args.width is not None:                          # fixed width
         W = w_one_line if args.width == 0 else max(args.width, x_text + 700)
@@ -396,9 +396,9 @@ def main():
             draw_path(d, [(x, y1), (x, y2)], colour[k], "dashed" if t2 > jt else done)
 
     # title
-    d.text((40, 40), spec["title"], fill=FG, font=fb36)
-    d.text((40, 88), "newest at the top  ·  left of the main line: dropped (grey)  ·  dashed: not done yet  ·  "
-                     "E-numbers: journal entries", fill=MUTED, font=f22)
+    d.text((40, 40), spec["title"], fill=FG, font=fb_title)
+    d.text((40, 90), "newest at the top  ·  left of the main line: dropped (grey)  ·  dashed: not done yet  ·  "
+                     "E-numbers: journal entries", fill=MUTED, font=f_small)
 
     # today divider
     draw_path(d, [(30, ytoday), (W - 30, ytoday)], MUTED, "dashed", width=2)
@@ -443,30 +443,30 @@ def main():
         if r["kind"] == "summary":
             marker(d, "fold", x_main, yy, colour["main"])
             for i, ln in enumerate(r["lines"]):
-                d.text((x_text, yy + LINE_H * (i - (len(r["lines"]) - 1) / 2)), ln, fill=MUTED, font=fi26, anchor="lm")
+                d.text((x_text, yy + LINE_H * (i - (len(r["lines"]) - 1) / 2)), ln, fill=MUTED, font=fi_sum, anchor="lm")
         elif r["kind"] == "today":
             for i, ln in enumerate(reversed(r["lines"])):  # bottom line just above the divider
-                d.text((x_text, yy - 6 - LINE_H * i), ln, fill=FG, font=fb28, anchor="ld", stroke_width=6,
+                d.text((x_text, yy - 6 - LINE_H * i), ln, fill=FG, font=fb_row, anchor="ld", stroke_width=6,
                        stroke_fill=BG)
-            d.text((x_text, yy + 8), f"today, {today}", fill=MUTED, font=f22, anchor="lt")
+            d.text((x_text, yy + 8), f"today, {today}", fill=MUTED, font=f_small, anchor="lt")
         else:
             s = S[r["t"]]
             d.ellipse((x_text - 22, yy - 7, x_text - 8, yy + 7), fill=colour[s["line"]])  # which line this row is on
             if s.get("label"):
-                d.text((x_text, yy), s["label"], fill=MUTED, font=f24, anchor="lm")
+                d.text((x_text, yy), s["label"], fill=MUTED, font=f_label, anchor="lm")
             bold = s["kind"] in ("highlight", "goal", "merged")
             lines = r["lines"]
             for i, ln in enumerate(lines):
                 d.text((x_text + 96, yy + LINE_H * (i - (len(lines) - 1) / 2)), ln,
-                       fill=MUTED if s["kind"] == "planned" else FG, font=fb28 if bold else f28, anchor="lm")
+                       fill=MUTED if s["kind"] == "planned" else FG, font=fb_row if bold else f_row, anchor="lm")
 
     # legend
-    ly = H - legend_height(W, f22, legend_names) + 10
+    ly = H - legend_height(W, f_small, legend_names) + 10
     lx = 40
     for t in list(theme.values()) + [{"name": "dropped", "col": DEAD}]:
         d.line([(lx, ly + 14), (lx + 46, ly + 14)], fill=t["col"], width=LW)
-        d.text((lx + 58, ly), t["name"], fill=FG, font=f22)
-        lx += 58 + f22.getlength(t["name"]) + 36
+        d.text((lx + 58, ly), t["name"], fill=FG, font=f_small)
+        lx += 58 + f_small.getlength(t["name"]) + 36
         if lx > W - 300:
             lx, ly = 40, ly + 44
     ly += 46
@@ -474,8 +474,8 @@ def main():
     grey = tuple((a + b) // 2 for a, b in zip(FG, MUTED))
     for kind, txt in LEGEND_MARKERS:
         marker(d, kind, lx + 16, ly + 14, grey)
-        d.text((lx + 44, ly), txt, fill=MUTED, font=f22)
-        lx += 60 + f22.getlength(txt) + 26
+        d.text((lx + 44, ly), txt, fill=MUTED, font=f_small)
+        lx += 60 + f_small.getlength(txt) + 26
         if lx > W - 260:
             lx, ly = 40, ly + 44
     c = c.crop((0, 0, W, min(H, ly + 60)))
