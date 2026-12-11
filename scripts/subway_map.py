@@ -10,11 +10,13 @@ Before drawing, the map's rules are checked (check_spec); any broken rule stops 
 fix. With a journal next to the spec (or --journal), every entry must have a station and every station label
 that looks like an entry ID must have an entry.
 
-Long row texts wrap onto several lines so the picture stays --width pixels wide (default 1600): a page that
-shrinks the picture to its own width then shrinks the text much less.
+The picture is shaped to fit a screen without scrolling: its width is the smallest at which width >= --aspect x
+height (default 1.2), and row texts longer than that wrap onto another line. A page that shrinks the picture to
+its own width then shows it whole, with the text as large as the number of rows allows. --width fixes the width
+instead (0 = one line per row, as wide as the longest text).
 
-Usage: python subway_map.py journal/subway.yaml journal/figures/subway.png [--full] [--light] [--width PX]
-       [--journal PATH]
+Usage: python subway_map.py journal/subway.yaml journal/figures/subway.png [--full] [--light] [--aspect A]
+       [--width PX] [--journal PATH]
 Needs: pyyaml, pillow, and the DejaVu fonts (system package, or bundled with matplotlib).
 Design: Kevin Smith (2026), with Claude.
 """
@@ -34,8 +36,9 @@ PALETTES = {  # background, text, muted text, faint guides, dropped lines
     "light": ((255, 255, 255), (31, 35, 40), (101, 109, 118), (216, 222, 228), (140, 149, 159)),
 }
 BG, FG, MUTED, FAINT, DEAD = PALETTES["dark"]
-LANE, RH, TODAY_H, LW = 46, 52, 76, 8        # lane spacing, row height, height of the "today" row, line width
-LINE_H = 36                                  # extra height per wrapped line of row text
+LANE, RH, TODAY_H, LW = 46, 46, 70, 8        # lane spacing, row height, height of the "today" row, line width
+LINE_H = 32                                  # extra height per wrapped line of row text
+TOP = 140                                    # height of the title block
 ENTRY = re.compile(r"E\d+")                  # journal entry IDs: E1, E2, ...
 KINDS_PAST = {"kept", "measure", "done", "merged", "highlight", "dead", "hold", "parked", "running"}
 KINDS_FUTURE = {"planned", "goal"}
@@ -113,6 +116,27 @@ def wrap(text: str, font, max_w: float) -> list:
         else:
             cur = trial
     return [ln for ln in lines + [cur.rstrip()] if ln.strip()]
+
+
+LEGEND_MARKERS = [("kept", "milestone or adopted change"), ("measure", "measurement"), ("done", "done"),
+                  ("highlight", "key result"), ("dead", "dropped"), ("hold", "on hold / parked"),
+                  ("running", "running"), ("planned", "planned"), ("fold", "collapsed history")]
+
+
+def legend_height(W: int, font, names: list) -> int:
+    """Height of the legend block at width W, by the same wrapping rule as its drawing in main()."""
+    ly, lx = 10, 40
+    for name in names:
+        lx += 58 + font.getlength(name) + 36
+        if lx > W - 300:
+            lx, ly = 40, ly + 44
+    ly += 46
+    lx = 40
+    for _, txt in LEGEND_MARKERS:
+        lx += 60 + font.getlength(txt) + 26
+        if lx > W - 260:
+            lx, ly = 40, ly + 44
+    return ly + 60
 
 
 def marker(d, kind, x, y, col):
@@ -229,8 +253,10 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--full", action="store_true", help="draw every station (no collapsed rows)")
     ap.add_argument("--light", action="store_true", help="light background (default: dark)")
-    ap.add_argument("--width", type=int, default=1600,
-                    help="picture width in pixels; longer row texts wrap (default 1600; 0 = no wrapping)")
+    ap.add_argument("--aspect", type=float, default=1.2,
+                    help="width / height the picture is fitted to (default 1.2: whole on a screen)")
+    ap.add_argument("--width", type=int, default=None,
+                    help="fixed picture width in pixels instead of --aspect; longer row texts wrap (0 = no wrapping)")
     ap.add_argument("--journal", help="journal to check against (default: journal.md next to the spec)")
     args = ap.parse_args()
     BG, FG, MUTED, FAINT, DEAD = PALETTES["light" if args.light else "dark"]
@@ -306,43 +332,54 @@ def main():
     x_text = x_main + LANE * n_right + 70
     headline = spec.get("headline", "")
     font_of = lambda s: fb28 if s["kind"] in ("highlight", "goal", "merged") else f28
-    if args.width:
-        W = max(args.width, x_text + 700)               # room for at least ~40 characters per line
-    else:
-        text_w = max(font_of(s).getlength(s["text"]) + 116 for s in S if not s.get("today"))
-        text_w = max(text_w, fb28.getlength(headline) + 20,
-                     max([fi26.getlength(c["text"]) for c in spec.get("collapse") or []] + [0]) + 20)
-        W = int(x_text + text_w + 50)
-    room = (W - x_text - 50) if args.width else 0       # 0: no wrapping
-    lines_of = {t: wrap(s["text"], font_of(s), room - 96 if room else 0) for t, s in enumerate(S) if not s.get("today")}
-    head_lines = wrap(headline, fb28, room) if headline else []
+    text_w = max(font_of(s).getlength(s["text"]) + 116 for s in S if not s.get("today"))
+    text_w = max(text_w, fb28.getlength(headline) + 20,
+                 max([fi26.getlength(c["text"]) for c in spec.get("collapse") or []] + [0]) + 20)
+    w_one_line = int(x_text + text_w + 50)              # every row on one line
+    legend_names = [th["name"] for th in theme.values()] + ["dropped"]
 
-    # display rows, newest at the top
-    top = 150                                          # title block
-    rows, y, ypos = [], top, {}
-    for t in range(n - 1, -1, -1):
-        if t in hidden:
-            if t in summary_of:
-                a, text = summary_of[t]
-                lines = wrap(text, fi26, room)
-                h = RH + LINE_H * (len(lines) - 1)
-                rows.append({"kind": "summary", "y": y + h / 2, "lines": lines})
-                for u in range(a, t + 1):
-                    ypos[u] = y + h / 2
-                y += h
-            continue
-        if S[t].get("today"):
-            extra = LINE_H * max(len(head_lines) - 1, 0)  # wrapped headline lines sit above the divider
-            ypos[t] = y + extra + TODAY_H / 2
-            rows.append({"kind": "today", "y": ypos[t], "t": t})
-            y += TODAY_H + extra
-            continue
-        h = RH + LINE_H * (len(lines_of[t]) - 1)
-        ypos[t] = y + h / 2
-        rows.append({"kind": "station", "y": y + h / 2, "t": t})
-        y += h
-    legend_h = 170 + (88 if W < 1900 else 0)          # a narrow picture wraps the legend onto more lines
-    H = int(y + 40 + legend_h)
+    def layout(W, wrap_rows=True):
+        """Rows (newest at the top) with their y, the y of every station, and the picture height, at width W."""
+        room = W - x_text - 50 if wrap_rows else 0
+        rows, y, ypos = [], TOP, {}
+        for t in range(n - 1, -1, -1):
+            if t in hidden:
+                if t in summary_of:
+                    a, text = summary_of[t]
+                    lines = wrap(text, fi26, room)
+                    h = RH + LINE_H * (len(lines) - 1)
+                    rows.append({"kind": "summary", "y": y + h / 2, "lines": lines})
+                    for u in range(a, t + 1):
+                        ypos[u] = y + h / 2
+                    y += h
+                continue
+            if S[t].get("today"):
+                lines = wrap(headline, fb28, room) if headline else []
+                extra = LINE_H * max(len(lines) - 1, 0)  # wrapped headline lines sit above the divider
+                ypos[t] = y + extra + TODAY_H / 2
+                rows.append({"kind": "today", "y": ypos[t], "t": t, "lines": lines})
+                y += TODAY_H + extra
+                continue
+            lines = wrap(S[t]["text"], font_of(S[t]), room - 96 if room else 0)
+            h = RH + LINE_H * (len(lines) - 1)
+            ypos[t] = y + h / 2
+            rows.append({"kind": "station", "y": y + h / 2, "t": t, "lines": lines})
+            y += h
+        return rows, ypos, int(y + 20 + legend_height(W, f22, legend_names))
+
+    if args.width is not None:                          # fixed width
+        W = w_one_line if args.width == 0 else max(args.width, x_text + 700)
+        rows, ypos, H = layout(W, wrap_rows=args.width != 0)
+    else:                                               # smallest width with W >= aspect * H (bisection)
+        lo, hi = x_text + 700, max(w_one_line, x_text + 701)
+        if hi < args.aspect * layout(hi)[2]:
+            W = int(args.aspect * layout(hi)[2])        # even one line per row is too tall: widen, no wrapping
+        else:
+            while hi - lo > 8:
+                mid = (lo + hi) // 2
+                lo, hi = (mid, hi) if mid < args.aspect * layout(mid)[2] else (lo, mid)
+            W = hi
+        rows, ypos, H = layout(W)
     c = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(c)
     Y = lambda t: ypos[t]
@@ -360,7 +397,7 @@ def main():
 
     # title
     d.text((40, 40), spec["title"], fill=FG, font=fb36)
-    d.text((40, 92), "newest at the top  ·  left of the main line: dropped (grey)  ·  dashed: not done yet  ·  "
+    d.text((40, 88), "newest at the top  ·  left of the main line: dropped (grey)  ·  dashed: not done yet  ·  "
                      "E-numbers: journal entries", fill=MUTED, font=f22)
 
     # today divider
@@ -408,7 +445,7 @@ def main():
             for i, ln in enumerate(r["lines"]):
                 d.text((x_text, yy + LINE_H * (i - (len(r["lines"]) - 1) / 2)), ln, fill=MUTED, font=fi26, anchor="lm")
         elif r["kind"] == "today":
-            for i, ln in enumerate(reversed(head_lines)):  # bottom line just above the divider
+            for i, ln in enumerate(reversed(r["lines"])):  # bottom line just above the divider
                 d.text((x_text, yy - 6 - LINE_H * i), ln, fill=FG, font=fb28, anchor="ld", stroke_width=6,
                        stroke_fill=BG)
             d.text((x_text, yy + 8), f"today, {today}", fill=MUTED, font=f22, anchor="lt")
@@ -418,13 +455,13 @@ def main():
             if s.get("label"):
                 d.text((x_text, yy), s["label"], fill=MUTED, font=f24, anchor="lm")
             bold = s["kind"] in ("highlight", "goal", "merged")
-            lines = lines_of[r["t"]]
+            lines = r["lines"]
             for i, ln in enumerate(lines):
                 d.text((x_text + 96, yy + LINE_H * (i - (len(lines) - 1) / 2)), ln,
                        fill=MUTED if s["kind"] == "planned" else FG, font=fb28 if bold else f28, anchor="lm")
 
     # legend
-    ly = H - legend_h + 10
+    ly = H - legend_height(W, f22, legend_names) + 10
     lx = 40
     for t in list(theme.values()) + [{"name": "dropped", "col": DEAD}]:
         d.line([(lx, ly + 14), (lx + 46, ly + 14)], fill=t["col"], width=LW)
@@ -435,9 +472,7 @@ def main():
     ly += 46
     lx = 40
     grey = tuple((a + b) // 2 for a, b in zip(FG, MUTED))
-    for kind, txt in [("kept", "milestone or adopted change"), ("measure", "measurement"), ("done", "done"),
-                      ("highlight", "key result"), ("dead", "dropped"), ("hold", "on hold / parked"),
-                      ("running", "running"), ("planned", "planned"), ("fold", "collapsed history")]:
+    for kind, txt in LEGEND_MARKERS:
         marker(d, kind, lx + 16, ly + 14, grey)
         d.text((lx + 44, ly), txt, fill=MUTED, font=f22)
         lx += 60 + f22.getlength(txt) + 26
